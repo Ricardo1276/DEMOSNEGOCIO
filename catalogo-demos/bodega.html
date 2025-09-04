@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Gestión de Ventas - Demo Pro (corregido)</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      background: linear-gradient(135deg, #1e3c72, #2a5298, #6a11cb, #2575fc);
+      min-height: 100vh;
+      color: #fff;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 20px;
+    }
+    .container {
+      width: 100%;
+      max-width: 1100px;
+      background: rgba(0, 0, 0, 0.4);
+      border-radius: 20px;
+      padding: 30px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+    }
+    h1 {
+      text-align: center;
+      margin-bottom: 25px;
+    }
+    .section {
+      background: rgba(255,255,255,0.1);
+      padding: 20px;
+      border-radius: 15px;
+      margin-bottom: 25px;
+    }
+    .section h2 {
+      margin-top: 0;
+      margin-bottom: 15px;
+      font-size: 1.4rem;
+      border-bottom: 2px solid rgba(255,255,255,0.3);
+      padding-bottom: 5px;
+    }
+    input, select {
+      padding: 10px;
+      border-radius: 10px;
+      border: none;
+      margin: 5px 0;
+      width: calc(100% - 22px);
+    }
+    button {
+      padding: 10px 15px;
+      margin-top: 10px;
+      border: none;
+      border-radius: 12px;
+      background: #22c55e;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+    button:hover {
+      background: #16a34a;
+      transform: scale(1.05);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 15px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    table, th, td {
+      border: 1px solid rgba(255,255,255,0.2);
+      text-align: center;
+    }
+    th, td {
+      padding: 10px;
+    }
+    th {
+      background: rgba(255,255,255,0.2);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🛒 Sistema de Ventas - Demo</h1>
+
+    <!-- Inventario -->
+    <div class="section">
+      <h2>Inventario</h2>
+      <input type="text" id="nombreProducto" placeholder="Nombre del producto">
+      <input type="number" id="precioProducto" placeholder="Precio">
+      <input type="number" id="cantidadProducto" placeholder="Cantidad">
+      <button onclick="agregarProducto()">Agregar Producto</button>
+      <table id="tablaInventario">
+        <thead>
+          <tr>
+            <th>Producto</th>
+            <th>Precio</th>
+            <th>Stock</th>
+            <th>Acción</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <!-- Ventas -->
+    <div class="section">
+      <h2>Ventas</h2>
+      <select id="productoVenta"></select>
+      <input type="number" id="cantidadVenta" placeholder="Cantidad">
+      <button onclick="realizarVenta()">Vender</button>
+      <h3>Total del Día: S/. <span id="totalDia">0</span></h3>
+      <button onclick="reiniciarVentas()">Reiniciar Ventas del Día</button>
+    </div>
+
+    <!-- Reporte -->
+    <div class="section">
+      <h2>Reporte Diario</h2>
+      <table id="tablaVentas">
+        <thead>
+          <tr>
+            <th>Producto</th>
+            <th>Cantidad</th>
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    // carga inicial (puede venir de versiones previas con 'stock' o con 'cantidad')
+    let inventario = JSON.parse(localStorage.getItem("inventario")) || [];
+    let ventas = JSON.parse(localStorage.getItem("ventas")) || [];
+    let totalDia = parseFloat(localStorage.getItem("totalDia")) || 0;
+
+    // función para guardar todos los datos en localStorage
+    function guardarDatos() {
+      localStorage.setItem("inventario", JSON.stringify(inventario));
+      localStorage.setItem("ventas", JSON.stringify(ventas));
+      localStorage.setItem("totalDia", String(totalDia));
+    }
+
+    // Normaliza datos antiguos: convierte 'stock' -> 'cantidad' y asegura numeros
+    function normalizeInventario() {
+      let changed = false;
+      inventario = inventario.map(p => {
+        if (!p || typeof p !== 'object') return null;
+        // Si existe 'stock' (viejas versiones) y no 'cantidad'
+        if (p.cantidad === undefined && p.stock !== undefined) {
+          p.cantidad = Number(p.stock) || 0;
+          delete p.stock;
+          changed = true;
+        }
+        // Asegurar tipos numéricos
+        p.precio = Number(p.precio) || 0;
+        p.cantidad = Math.floor(Number(p.cantidad) || 0);
+        p.nombre = String(p.nombre || '').trim();
+        return p;
+      }).filter(p => p && p.nombre); // quitar entradas inválidas
+      if (changed) guardarDatos();
+    }
+
+    function renderInventario() {
+      const tbody = document.querySelector("#tablaInventario tbody");
+      tbody.innerHTML = "";
+      inventario.forEach((prod, index) => {
+        const row = `
+          <tr>
+            <td>${prod.nombre}</td>
+            <td>S/. ${prod.precio.toFixed(2)}</td>
+            <td>${prod.cantidad}</td>
+            <td><button onclick="eliminarProducto(${index})">❌ Quitar</button></td>
+          </tr>
+        `;
+        tbody.innerHTML += row;
+      });
+      actualizarSelectProductos();
+      guardarDatos();
+    }
+
+    function renderVentas() {
+      const tbody = document.querySelector("#tablaVentas tbody");
+      tbody.innerHTML = "";
+      ventas.forEach(v => {
+        const row = `
+          <tr>
+            <td>${v.nombre}</td>
+            <td>${v.cantidad}</td>
+            <td>S/. ${v.total.toFixed(2)}</td>
+          </tr>
+        `;
+        tbody.innerHTML += row;
+      });
+      document.getElementById("totalDia").innerText = totalDia.toFixed(2);
+    }
+
+    function actualizarSelectProductos() {
+      const select = document.getElementById("productoVenta");
+      select.innerHTML = "";
+      inventario.forEach((prod, index) => {
+        if (prod.cantidad > 0) {
+          select.innerHTML += `<option value="${index}">${prod.nombre} (Stock: ${prod.cantidad})</option>`;
+        }
+      });
+    }
+
+    function agregarProducto() {
+      const nombre = document.getElementById("nombreProducto").value.trim();
+      const precio = parseFloat(document.getElementById("precioProducto").value);
+      const cantidad = parseInt(document.getElementById("cantidadProducto").value);
+
+      if (!nombre || isNaN(precio) || isNaN(cantidad) || precio <= 0 || cantidad <= 0) {
+        alert("Por favor completa correctamente todos los campos.");
+        return;
+      }
+
+      // Si existe producto con mismo nombre, sumar stock y actualizar precio
+      const existente = inventario.find(p => p.nombre.toLowerCase() === nombre.toLowerCase());
+      if (existente) {
+        existente.cantidad += cantidad;
+        existente.precio = precio;
+      } else {
+        inventario.push({ nombre, precio: Number(precio), cantidad: Math.floor(cantidad) });
+      }
+
+      renderInventario();
+      document.getElementById("nombreProducto").value = "";
+      document.getElementById("precioProducto").value = "";
+      document.getElementById("cantidadProducto").value = "";
+    }
+
+    function eliminarProducto(index) {
+      if (!confirm("¿Seguro que deseas eliminar este producto?")) return;
+      inventario.splice(index, 1);
+      renderInventario();
+    }
+
+    function realizarVenta() {
+      const index = parseInt(document.getElementById("productoVenta").value);
+      const cantidad = parseInt(document.getElementById("cantidadVenta").value);
+      if (isNaN(index) || isNaN(cantidad) || cantidad <= 0) {
+        alert("Selecciona producto y cantidad válida.");
+        return;
+      }
+
+      const producto = inventario[index];
+      if (!producto) {
+        alert("Producto no encontrado.");
+        return;
+      }
+      if (producto.cantidad < cantidad) {
+        alert("No hay suficiente stock.");
+        return;
+      }
+
+      producto.cantidad -= cantidad;
+      const total = producto.precio * cantidad;
+      ventas.push({ nombre: producto.nombre, cantidad, total });
+      totalDia += total;
+
+      renderInventario();
+      renderVentas();
+      document.getElementById("cantidadVenta").value = "";
+    }
+
+    function reiniciarVentas() {
+      if (!confirm("¿Seguro que quieres reiniciar las ventas del día?")) return;
+      ventas = [];
+      totalDia = 0;
+      guardarDatos();
+      renderVentas();
+    }
+
+    // Normaliza y muestra al cargar
+    normalizeInventario();
+    renderInventario();
+    renderVentas();
+
+  </script>
+</body>
+</html>
+

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Caja Chica - Demo</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: linear-gradient(135deg, #11998e, #38ef7d);
+      margin: 0;
+      padding: 0;
+    }
+    header {
+      background: #064635;
+      color: white;
+      padding: 20px;
+      text-align: center;
+      font-size: 28px;
+      font-weight: bold;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+    }
+    .container {
+      max-width: 900px;
+      margin: 20px auto;
+      background: #fff;
+      border-radius: 15px;
+      padding: 20px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+    }
+    h2 {
+      color: #064635;
+      border-bottom: 2px solid #064635;
+      padding-bottom: 5px;
+    }
+    .input-group {
+      margin: 10px 0;
+    }
+    input, select {
+      padding: 6px;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      margin-right: 10px;
+    }
+    button {
+      background: #064635;
+      color: white;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+    button:hover {
+      background: #0b8457;
+    }
+    .registro {
+      margin: 10px 0;
+      padding: 10px;
+      border-radius: 8px;
+      background: #f9f9f9;
+      display: flex;
+      justify-content: space-between;
+    }
+    .resumen {
+      font-weight: bold;
+      margin-top: 15px;
+      font-size: 18px;
+    }
+  </style>
+</head>
+<body>
+  <header>💰 Caja Chica - Demo</header>
+  <div class="container">
+    <h2>Registrar Movimiento</h2>
+    <div class="input-group">
+      <select id="tipo">
+        <option value="Ingreso">Ingreso</option>
+        <option value="Egreso">Egreso</option>
+      </select>
+      <input type="text" id="descripcion" placeholder="Descripción">
+      <input type="number" id="monto" placeholder="Monto">
+      <button onclick="registrar()">Agregar</button>
+    </div>
+
+    <h2>Movimientos del Día</h2>
+    <div id="lista"></div>
+    <p class="resumen">Saldo: S/. <span id="saldo">0</span></p>
+
+    <button onclick="exportarExcel()">📊 Exportar a Excel</button>
+    <button onclick="cerrarCaja()">🧾 Cerrar Caja</button>
+  </div>
+
+  <script>
+    let movimientos = JSON.parse(localStorage.getItem("cajaChica")) || [];
+
+    function registrar() {
+      const tipo = document.getElementById("tipo").value;
+      const descripcion = document.getElementById("descripcion").value;
+      const monto = parseFloat(document.getElementById("monto").value);
+
+      if (!descripcion || isNaN(monto) || monto <= 0) {
+        alert("Completa todos los campos correctamente.");
+        return;
+      }
+
+      movimientos.push({ tipo, descripcion, monto, fecha: new Date().toLocaleString() });
+      localStorage.setItem("cajaChica", JSON.stringify(movimientos));
+
+      document.getElementById("descripcion").value = "";
+      document.getElementById("monto").value = "";
+
+      mostrarMovimientos();
+    }
+
+    function mostrarMovimientos() {
+      const lista = document.getElementById("lista");
+      lista.innerHTML = "";
+      let saldo = 0;
+
+      movimientos.forEach(mov => {
+        const div = document.createElement("div");
+        div.className = "registro";
+        div.innerHTML = `
+          <span>${mov.fecha} - ${mov.tipo}: ${mov.descripcion}</span>
+          <strong>S/. ${mov.monto}</strong>
+        `;
+        lista.appendChild(div);
+
+        saldo += mov.tipo === "Ingreso" ? mov.monto : -mov.monto;
+      });
+
+      document.getElementById("saldo").textContent = saldo.toFixed(2);
+    }
+
+    function exportarExcel() {
+      if (movimientos.length === 0) {
+        alert("No hay movimientos para exportar.");
+        return;
+      }
+
+      const datos = movimientos.map(m => ({
+        Fecha: m.fecha,
+        Tipo: m.tipo,
+        Descripción: m.descripcion,
+        Monto: m.monto
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(datos);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Caja Chica");
+      XLSX.writeFile(wb, "CajaChica.xlsx");
+    }
+
+    function cerrarCaja() {
+      if (confirm("¿Seguro que deseas cerrar la caja? Se borrarán todos los movimientos.")) {
+        movimientos = [];
+        localStorage.removeItem("cajaChica");
+        mostrarMovimientos();
+      }
+    }
+
+    mostrarMovimientos();
+  </script>
+</body>
+</html>
